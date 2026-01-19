@@ -1,0 +1,193 @@
+import { NextResponse } from "next/server";
+import { createClient } from "@/lib/supabase/server";
+import {
+  detectPlatform,
+  isValidUrl,
+  generateDeepLinks,
+  generateShortCode,
+} from "@/lib/links";
+import type { Link, LinkInsert } from "@/types/database";
+
+interface CreateLinkRequest {
+  url: string;
+  title?: string;
+  customCode?: string;
+  expiresAt?: string;
+}
+
+interface CreateLinkResponse {
+  link: Link;
+  deepLinks: ReturnType<typeof generateDeepLinks>;
+  shortUrl: string;
+}
+
+interface ErrorResponse {
+  error: string;
+  code?: string;
+}
+
+const MAX_RETRIES = 3;
+
+export async function POST(
+  request: Request
+): Promise<NextResponse<CreateLinkResponse | ErrorResponse>> {
+  try {
+    const supabase = await createClient();
+
+    // Check authentication
+    const {
+      data: { user },
+      error: authError,
+    } = await supabase.auth.getUser();
+
+    if (authError || !user) {
+      return NextResponse.json(
+        { error: "Unauthorized", code: "UNAUTHORIZED" },
+        { status: 401 }
+      );
+    }
+
+    // Parse and validate request body
+    let body: CreateLinkRequest;
+    try {
+      body = await request.json();
+    } catch {
+      return NextResponse.json(
+        { error: "Invalid JSON body", code: "INVALID_BODY" },
+        { status: 400 }
+      );
+    }
+
+    const { url, title, customCode, expiresAt } = body;
+
+    // Validate URL
+    if (!url || typeof url !== "string") {
+      return NextResponse.json(
+        { error: "URL is required", code: "MISSING_URL" },
+        { status: 400 }
+      );
+    }
+
+    if (!isValidUrl(url)) {
+      return NextResponse.json(
+        { error: "Invalid URL format", code: "INVALID_URL" },
+        { status: 400 }
+      );
+    }
+
+    // Validate custom code if provided
+    if (customCode) {
+      if (!/^[a-zA-Z0-9]+$/.test(customCode)) {
+        return NextResponse.json(
+          { error: "Custom code must be alphanumeric", code: "INVALID_CODE" },
+          { status: 400 }
+        );
+      }
+      if (customCode.length < 3 || customCode.length > 32) {
+        return NextResponse.json(
+          { error: "Custom code must be 3-32 characters", code: "INVALID_CODE_LENGTH" },
+          { status: 400 }
+        );
+      }
+
+      // Check if custom code is already taken
+      const { data: existing } = await supabase
+        .from("links")
+        .select("id")
+        .eq("short_code", customCode)
+        .single();
+
+      if (existing) {
+        return NextResponse.json(
+          { error: "This short code is already taken", code: "CODE_EXISTS" },
+          { status: 409 }
+        );
+      }
+    }
+
+    // Validate expires_at if provided
+    if (expiresAt) {
+      const expiryDate = new Date(expiresAt);
+      if (isNaN(expiryDate.getTime())) {
+        return NextResponse.json(
+          { error: "Invalid expiration date", code: "INVALID_EXPIRY" },
+          { status: 400 }
+        );
+      }
+      if (expiryDate <= new Date()) {
+        return NextResponse.json(
+          { error: "Expiration date must be in the future", code: "EXPIRY_IN_PAST" },
+          { status: 400 }
+        );
+      }
+    }
+
+    // Detect platform from URL
+    const platform = detectPlatform(url);
+
+    // Generate short code with retry logic for collisions
+    let shortCode = customCode || generateShortCode();
+    let retries = 0;
+    let link: Link | null = null;
+
+    while (retries < MAX_RETRIES) {
+      const linkData: LinkInsert = {
+        user_id: user.id,
+        short_code: shortCode,
+        original_url: url,
+        platform,
+        title: title || null,
+        expires_at: expiresAt || null,
+      };
+
+      const { data, error } = await supabase
+        .from("links")
+        .insert(linkData)
+        .select()
+        .single();
+
+      if (error) {
+        // Check for unique constraint violation on short_code
+        if (error.code === "23505" && !customCode) {
+          // Generate a new code and retry
+          shortCode = generateShortCode();
+          retries++;
+          continue;
+        }
+        throw error;
+      }
+
+      link = data;
+      break;
+    }
+
+    if (!link) {
+      return NextResponse.json(
+        { error: "Failed to generate unique short code", code: "CODE_GENERATION_FAILED" },
+        { status: 500 }
+      );
+    }
+
+    // Generate deep links for the URL
+    const deepLinks = generateDeepLinks(url, platform);
+
+    // Build the short URL
+    const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || "http://localhost:3000";
+    const shortUrl = `${baseUrl}/${link.short_code}`;
+
+    return NextResponse.json(
+      {
+        link,
+        deepLinks,
+        shortUrl,
+      },
+      { status: 201 }
+    );
+  } catch (error) {
+    console.error("Error creating link:", error);
+    return NextResponse.json(
+      { error: "Internal server error", code: "INTERNAL_ERROR" },
+      { status: 500 }
+    );
+  }
+}
