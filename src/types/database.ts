@@ -168,6 +168,23 @@ export type Platform =
   | "tidal"
   | "amazon_music"
   | "deezer"
+  | "instagram"
+  | "tiktok"
+  | "twitter"
+  | "linkedin"
+  | "facebook"
+  | "telegram"
+  | "discord"
+  | "whatsapp"
+  | "amazon"
+  | "netflix"
+  | "twitch"
+  | "pinterest"
+  | "snapchat"
+  | "reddit"
+  | "medium"
+  | "substack"
+  | "github"
   | "unknown";
 
 // Device type for analytics
