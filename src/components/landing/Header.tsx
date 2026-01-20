@@ -1,7 +1,10 @@
 import Link from "next/link";
 import { Button } from "@/components/ui";
+import { getUser } from "@/lib/auth";
 
-export function Header() {
+export async function Header() {
+  const user = await getUser();
+
   return (
     <header className="fixed top-0 left-0 right-0 z-50 bg-white/80 dark:bg-secondary-900/80 backdrop-blur-md border-b border-secondary-200 dark:border-secondary-800">
       <nav className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
@@ -48,10 +51,22 @@ export function Header() {
         </div>
 
         <div className="flex items-center gap-3">
-          <Button variant="secondary" size="sm" className="hidden sm:inline-flex">
-            Log In
-          </Button>
-          <Button size="sm">Sign Up</Button>
+          {user ? (
+            <Link href="/dashboard">
+              <Button size="sm">Dashboard</Button>
+            </Link>
+          ) : (
+            <>
+              <Link href="/login">
+                <Button variant="secondary" size="sm" className="hidden sm:inline-flex">
+                  Log In
+                </Button>
+              </Link>
+              <Link href="/signup">
+                <Button size="sm">Sign Up</Button>
+              </Link>
+            </>
+          )}
         </div>
       </nav>
     </header>
