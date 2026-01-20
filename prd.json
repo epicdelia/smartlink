@@ -1,0 +1,244 @@
+{
+  "name": "SmartLink - Deep Link Generator & App Opener",
+  "branchName": "main",
+  "userStories": [
+    {
+      "id": "SL-001",
+      "title": "Project setup with Next.js and Tailwind",
+      "description": "Initialize a Next.js 14 project with TypeScript, Tailwind CSS, and Supabase. Set up the project structure with app router.",
+      "acceptanceCriteria": [
+        "Next.js 14 project created with TypeScript",
+        "Tailwind CSS configured with custom theme",
+        "Supabase client configured",
+        "Project runs with npm run dev"
+      ],
+      "priority": 1,
+      "passes": true,
+      "dependsOn": [],
+      "completionNotes": "Completed by agent"
+    },
+    {
+      "id": "SL-002",
+      "title": "Database schema for links and analytics",
+      "description": "Create Supabase tables for users, links, clicks, and analytics. Include fields for original URL, short code, platform detection, click counts, and metadata.",
+      "acceptanceCriteria": [
+        "users table with auth integration",
+        "links table with short_code, original_url, platform, created_at",
+        "clicks table with link_id, timestamp, user_agent, ip_country, referrer",
+        "SQL migration file created"
+      ],
+      "priority": 2,
+      "passes": true,
+      "dependsOn": [
+        "SL-001"
+      ],
+      "completionNotes": "Completed by agent"
+    },
+    {
+      "id": "SL-003",
+      "title": "Landing page with hero and features",
+      "description": "Build a beautiful landing page showcasing SmartLink features: deep linking, analytics, platform support. Include CTA to create first link.",
+      "acceptanceCriteria": [
+        "Hero section with headline and link input",
+        "Features grid showing key benefits",
+        "Supported platforms section with logos",
+        "Responsive design for mobile",
+        "CTA buttons to sign up"
+      ],
+      "priority": 3,
+      "passes": true,
+      "dependsOn": [
+        "SL-001"
+      ],
+      "completionNotes": "Completed by agent"
+    },
+    {
+      "id": "SL-004",
+      "title": "URL shortening and deep link generation",
+      "description": "Build the core link shortening engine. Detect platform from URL (YouTube, Instagram, Spotify, etc.) and generate appropriate deep links for iOS and Android.",
+      "acceptanceCriteria": [
+        "API endpoint POST /api/links to create short links",
+        "Platform detection from URL patterns",
+        "Deep link generation for iOS (universal links)",
+        "Deep link generation for Android (intent URLs)",
+        "Fallback to web URL if app not installed",
+        "Short code generation (6 chars alphanumeric)"
+      ],
+      "priority": 4,
+      "passes": true,
+      "dependsOn": [
+        "SL-002"
+      ],
+      "completionNotes": "Completed by agent"
+    },
+    {
+      "id": "SL-005",
+      "title": "Link redirect with smart routing",
+      "description": "Build the redirect endpoint that detects user device/platform and routes to the appropriate deep link or web fallback.",
+      "acceptanceCriteria": [
+        "GET /[shortCode] route for redirects",
+        "User agent parsing for iOS/Android/Desktop",
+        "Redirect to deep link on mobile",
+        "Redirect to web on desktop",
+        "Track click in database",
+        "Fast redirect (<100ms)"
+      ],
+      "priority": 5,
+      "passes": true,
+      "dependsOn": [
+        "SL-004"
+      ],
+      "completionNotes": "Completed by agent"
+    },
+    {
+      "id": "SL-006",
+      "title": "User authentication with Supabase",
+      "description": "Implement user authentication with email/password and Google OAuth. Include login, signup, and logout functionality.",
+      "acceptanceCriteria": [
+        "Sign up with email/password",
+        "Login with email/password",
+        "Google OAuth login",
+        "Session persistence",
+        "Protected routes for dashboard",
+        "Logout functionality"
+      ],
+      "priority": 6,
+      "passes": true,
+      "dependsOn": [
+        "SL-002"
+      ],
+      "completionNotes": "Completed by agent"
+    },
+    {
+      "id": "SL-007",
+      "title": "User dashboard with link management",
+      "description": "Build a dashboard where users can view, create, edit, and delete their links. Show click counts and basic stats.",
+      "acceptanceCriteria": [
+        "List all user's links with click counts",
+        "Create new link form",
+        "Copy link to clipboard button",
+        "Delete link with confirmation",
+        "Edit link destination",
+        "Search/filter links"
+      ],
+      "priority": 7,
+      "passes": true,
+      "dependsOn": [
+        "SL-006"
+      ],
+      "completionNotes": "Completed by agent"
+    },
+    {
+      "id": "SL-008",
+      "title": "Analytics dashboard",
+      "description": "Build analytics page showing detailed stats: clicks over time, geographic distribution, device breakdown, referrer sources.",
+      "acceptanceCriteria": [
+        "Line chart for clicks over time",
+        "Pie chart for device breakdown (iOS/Android/Desktop)",
+        "Map or list for top countries",
+        "Referrer source breakdown",
+        "Date range selector",
+        "Export data as CSV"
+      ],
+      "priority": 8,
+      "passes": true,
+      "dependsOn": [
+        "SL-007"
+      ],
+      "completionNotes": "Completed by agent"
+    },
+    {
+      "id": "SL-009",
+      "title": "Platform support for 20+ apps",
+      "description": "Add deep link support for major platforms: YouTube, Instagram, TikTok, Spotify, Apple Music, Twitter, LinkedIn, Facebook, Telegram, Discord, WhatsApp, Amazon, Netflix, Twitch, Pinterest, Snapchat, Reddit, Medium, Substack, GitHub.",
+      "acceptanceCriteria": [
+        "URL pattern detection for each platform",
+        "iOS deep link format for each",
+        "Android intent URL for each",
+        "Platform icon/logo displayed",
+        "Fallback URLs work correctly"
+      ],
+      "priority": 9,
+      "passes": true,
+      "dependsOn": [
+        "SL-005"
+      ],
+      "completionNotes": "Completed by agent"
+    },
+    {
+      "id": "SL-010",
+      "title": "Custom short codes and branded links",
+      "description": "Allow users to customize their short codes instead of random generation. Validate uniqueness and allowed characters.",
+      "acceptanceCriteria": [
+        "Custom short code input field",
+        "Real-time availability check",
+        "Validation for allowed characters",
+        "Minimum/maximum length enforcement",
+        "Error messages for taken codes"
+      ],
+      "priority": 10,
+      "passes": true,
+      "dependsOn": [
+        "SL-007"
+      ],
+      "completionNotes": "Completed by agent"
+    },
+    {
+      "id": "SL-011",
+      "title": "QR code generation",
+      "description": "Generate QR codes for each link that users can download and share offline.",
+      "acceptanceCriteria": [
+        "QR code generated for each link",
+        "Download QR as PNG",
+        "Customizable QR colors",
+        "QR code preview in dashboard"
+      ],
+      "priority": 11,
+      "passes": true,
+      "dependsOn": [
+        "SL-007"
+      ],
+      "completionNotes": "Completed by agent"
+    },
+    {
+      "id": "SL-012",
+      "title": "Bio link page (mini Linktree)",
+      "description": "Allow users to create a bio link page with multiple links, profile photo, and custom styling.",
+      "acceptanceCriteria": [
+        "Bio page at /u/[username]",
+        "Add multiple links with titles",
+        "Profile photo upload",
+        "Custom background color/gradient",
+        "Social icons row",
+        "Mobile-optimized layout"
+      ],
+      "priority": 12,
+      "passes": true,
+      "dependsOn": [
+        "SL-007"
+      ],
+      "completionNotes": "Completed by agent"
+    },
+    {
+      "id": "SL-013",
+      "title": "API rate limiting and security",
+      "description": "Implement rate limiting, input validation, and security measures to prevent abuse.",
+      "acceptanceCriteria": [
+        "Rate limit link creation (10/min for free)",
+        "Rate limit redirects (1000/min per link)",
+        "Input sanitization for URLs",
+        "Block malicious URLs",
+        "CORS configuration"
+      ],
+      "priority": 13,
+      "passes": true,
+      "dependsOn": [
+        "SL-005"
+      ],
+      "completionNotes": "Completed by agent"
+    }
+  ],
+  "metadata": {
+    "updatedAt": "2026-01-20T00:51:19.532Z"
+  }
+}

@@ -1,16 +1,25 @@
 import { NextRequest, NextResponse } from "next/server";
-import { createClient } from "@supabase/supabase-js";
+import { createClient, SupabaseClient } from "@supabase/supabase-js";
 import { generateDeepLinks } from "@/lib/links/deep-links";
 import { parseUserAgent, isIOSDevice, isAndroidDevice } from "@/lib/device-detection";
 import { checkRateLimit, getRateLimitHeaders } from "@/lib/security";
 import type { Database, Platform, ClickInsert } from "@/types/database";
 
-// Use service role client for click tracking (bypasses RLS)
-// This is created at module level for connection reuse
-const supabase = createClient<Database>(
-  process.env.NEXT_PUBLIC_SUPABASE_URL!,
-  process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
-);
+// Lazy-loaded Supabase client for click tracking (bypasses RLS)
+let supabaseInstance: SupabaseClient<Database> | null = null;
+
+function getSupabase(): SupabaseClient<Database> {
+  if (!supabaseInstance) {
+    if (!process.env.NEXT_PUBLIC_SUPABASE_URL) {
+      throw new Error("NEXT_PUBLIC_SUPABASE_URL is not set");
+    }
+    supabaseInstance = createClient<Database>(
+      process.env.NEXT_PUBLIC_SUPABASE_URL,
+      process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
+    );
+  }
+  return supabaseInstance;
+}
 
 export async function GET(
   request: NextRequest,
@@ -25,7 +34,7 @@ export async function GET(
 
   // Look up the link by short code
   // Only fetch active, non-expired links
-  const { data: link, error } = await supabase
+  const { data: link, error } = await getSupabase()
     .from("links")
     .select("id, original_url, platform, is_active, expires_at")
     .eq("short_code", shortCode)
@@ -133,7 +142,7 @@ async function trackClick(
       os: deviceInfo.os,
     };
 
-    const { error } = await supabase
+    const { error } = await getSupabase()
       .from("clicks")
       .insert(clickData);
 
