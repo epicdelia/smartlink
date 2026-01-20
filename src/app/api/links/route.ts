@@ -8,6 +8,55 @@ import {
 } from "@/lib/links";
 import type { Link, LinkInsert } from "@/types/database";
 
+interface GetLinksResponse {
+  links: Link[];
+  totalClicks: number;
+  activeCount: number;
+}
+
+export async function GET(): Promise<NextResponse<GetLinksResponse | { error: string }>> {
+  try {
+    const supabase = await createClient();
+
+    const {
+      data: { user },
+      error: authError,
+    } = await supabase.auth.getUser();
+
+    if (authError || !user) {
+      return NextResponse.json(
+        { error: "Unauthorized" },
+        { status: 401 }
+      );
+    }
+
+    const { data: links, error } = await supabase
+      .from("links")
+      .select("*")
+      .eq("user_id", user.id)
+      .order("created_at", { ascending: false });
+
+    if (error) {
+      throw error;
+    }
+
+    const totalClicks = links?.reduce((sum, link) => sum + link.click_count, 0) || 0;
+    const activeCount = links?.filter((link) => link.is_active).length || 0;
+
+    return NextResponse.json({
+      links: links || [],
+      totalClicks,
+      activeCount,
+    });
+  } catch (error) {
+    console.error("Error fetching links:", error);
+    return NextResponse.json(
+      { error: "Internal server error" },
+      { status: 500 }
+    );
+  }
+}
+
 interface CreateLinkRequest {
   url: string;
   title?: string;
