@@ -20,6 +20,7 @@ export function DashboardNav({ user }: DashboardNavProps) {
   const navLinks = [
     { href: "/dashboard", label: "Links" },
     { href: "/dashboard/analytics", label: "Analytics" },
+    { href: "/dashboard/bio", label: "Bio Page" },
   ];
 
   return (
