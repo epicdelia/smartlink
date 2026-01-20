@@ -1,4 +1,4 @@
-import { NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import {
   detectPlatform,
@@ -6,6 +6,13 @@ import {
   generateDeepLinks,
   generateShortCode,
 } from "@/lib/links";
+import {
+  checkRateLimit,
+  getRateLimitHeaders,
+  validateUrlSecurity,
+  getCorsHeaders,
+  handleCorsPreflightRequest,
+} from "@/lib/security";
 import type { Link, LinkInsert } from "@/types/database";
 
 interface GetLinksResponse {
@@ -14,7 +21,18 @@ interface GetLinksResponse {
   activeCount: number;
 }
 
-export async function GET(): Promise<NextResponse<GetLinksResponse | { error: string }>> {
+// Handle CORS preflight requests
+export async function OPTIONS(request: NextRequest): Promise<NextResponse> {
+  const origin = request.headers.get("origin");
+  return handleCorsPreflightRequest(origin);
+}
+
+export async function GET(
+  request: NextRequest
+): Promise<NextResponse<GetLinksResponse | { error: string }>> {
+  const origin = request.headers.get("origin");
+  const corsHeaders = getCorsHeaders(origin);
+
   try {
     const supabase = await createClient();
 
@@ -26,7 +44,7 @@ export async function GET(): Promise<NextResponse<GetLinksResponse | { error: st
     if (authError || !user) {
       return NextResponse.json(
         { error: "Unauthorized" },
-        { status: 401 }
+        { status: 401, headers: corsHeaders }
       );
     }
 
@@ -47,12 +65,12 @@ export async function GET(): Promise<NextResponse<GetLinksResponse | { error: st
       links: links || [],
       totalClicks,
       activeCount,
-    });
+    }, { headers: corsHeaders });
   } catch (error) {
     console.error("Error fetching links:", error);
     return NextResponse.json(
       { error: "Internal server error" },
-      { status: 500 }
+      { status: 500, headers: corsHeaders }
     );
   }
 }
@@ -78,8 +96,11 @@ interface ErrorResponse {
 const MAX_RETRIES = 3;
 
 export async function POST(
-  request: Request
+  request: NextRequest
 ): Promise<NextResponse<CreateLinkResponse | ErrorResponse>> {
+  const origin = request.headers.get("origin");
+  const corsHeaders = getCorsHeaders(origin);
+
   try {
     const supabase = await createClient();
 
@@ -92,7 +113,24 @@ export async function POST(
     if (authError || !user) {
       return NextResponse.json(
         { error: "Unauthorized", code: "UNAUTHORIZED" },
-        { status: 401 }
+        { status: 401, headers: corsHeaders }
+      );
+    }
+
+    // Apply rate limiting: 10 links per minute for free users
+    const rateLimitResult = checkRateLimit("LINK_CREATION", user.id);
+    const rateLimitHeaders = getRateLimitHeaders(rateLimitResult);
+
+    if (!rateLimitResult.allowed) {
+      return NextResponse.json(
+        {
+          error: "Rate limit exceeded. Please wait before creating more links.",
+          code: "RATE_LIMIT_EXCEEDED",
+        },
+        {
+          status: 429,
+          headers: { ...corsHeaders, ...rateLimitHeaders },
+        }
       );
     }
 
@@ -103,7 +141,7 @@ export async function POST(
     } catch {
       return NextResponse.json(
         { error: "Invalid JSON body", code: "INVALID_BODY" },
-        { status: 400 }
+        { status: 400, headers: { ...corsHeaders, ...rateLimitHeaders } }
       );
     }
 
@@ -113,29 +151,44 @@ export async function POST(
     if (!url || typeof url !== "string") {
       return NextResponse.json(
         { error: "URL is required", code: "MISSING_URL" },
-        { status: 400 }
+        { status: 400, headers: { ...corsHeaders, ...rateLimitHeaders } }
       );
     }
 
     if (!isValidUrl(url)) {
       return NextResponse.json(
         { error: "Invalid URL format", code: "INVALID_URL" },
-        { status: 400 }
+        { status: 400, headers: { ...corsHeaders, ...rateLimitHeaders } }
       );
     }
+
+    // Security check: Validate URL for malicious content
+    const securityResult = validateUrlSecurity(url);
+    if (!securityResult.isValid || securityResult.isMalicious) {
+      return NextResponse.json(
+        {
+          error: "URL rejected for security reasons",
+          code: "MALICIOUS_URL",
+        },
+        { status: 400, headers: { ...corsHeaders, ...rateLimitHeaders } }
+      );
+    }
+
+    // Use the sanitized URL
+    const sanitizedUrl = securityResult.sanitizedUrl || url;
 
     // Validate custom code if provided
     if (customCode) {
       if (!/^[a-zA-Z0-9]+$/.test(customCode)) {
         return NextResponse.json(
           { error: "Custom code must be alphanumeric", code: "INVALID_CODE" },
-          { status: 400 }
+          { status: 400, headers: { ...corsHeaders, ...rateLimitHeaders } }
         );
       }
       if (customCode.length < 3 || customCode.length > 32) {
         return NextResponse.json(
           { error: "Custom code must be 3-32 characters", code: "INVALID_CODE_LENGTH" },
-          { status: 400 }
+          { status: 400, headers: { ...corsHeaders, ...rateLimitHeaders } }
         );
       }
 
@@ -149,7 +202,7 @@ export async function POST(
       if (existing) {
         return NextResponse.json(
           { error: "This short code is already taken", code: "CODE_EXISTS" },
-          { status: 409 }
+          { status: 409, headers: { ...corsHeaders, ...rateLimitHeaders } }
         );
       }
     }
@@ -160,19 +213,19 @@ export async function POST(
       if (isNaN(expiryDate.getTime())) {
         return NextResponse.json(
           { error: "Invalid expiration date", code: "INVALID_EXPIRY" },
-          { status: 400 }
+          { status: 400, headers: { ...corsHeaders, ...rateLimitHeaders } }
         );
       }
       if (expiryDate <= new Date()) {
         return NextResponse.json(
           { error: "Expiration date must be in the future", code: "EXPIRY_IN_PAST" },
-          { status: 400 }
+          { status: 400, headers: { ...corsHeaders, ...rateLimitHeaders } }
         );
       }
     }
 
-    // Detect platform from URL
-    const platform = detectPlatform(url);
+    // Detect platform from sanitized URL
+    const platform = detectPlatform(sanitizedUrl);
 
     // Generate short code with retry logic for collisions
     let shortCode = customCode || generateShortCode();
@@ -183,7 +236,7 @@ export async function POST(
       const linkData: LinkInsert = {
         user_id: user.id,
         short_code: shortCode,
-        original_url: url,
+        original_url: sanitizedUrl,
         platform,
         title: title || null,
         expires_at: expiresAt || null,
@@ -213,12 +266,12 @@ export async function POST(
     if (!link) {
       return NextResponse.json(
         { error: "Failed to generate unique short code", code: "CODE_GENERATION_FAILED" },
-        { status: 500 }
+        { status: 500, headers: { ...corsHeaders, ...rateLimitHeaders } }
       );
     }
 
-    // Generate deep links for the URL
-    const deepLinks = generateDeepLinks(url, platform);
+    // Generate deep links for the sanitized URL
+    const deepLinks = generateDeepLinks(sanitizedUrl, platform);
 
     // Build the short URL
     const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || "http://localhost:3000";
@@ -230,13 +283,13 @@ export async function POST(
         deepLinks,
         shortUrl,
       },
-      { status: 201 }
+      { status: 201, headers: { ...corsHeaders, ...rateLimitHeaders } }
     );
   } catch (error) {
     console.error("Error creating link:", error);
     return NextResponse.json(
       { error: "Internal server error", code: "INTERNAL_ERROR" },
-      { status: 500 }
+      { status: 500, headers: corsHeaders }
     );
   }
 }

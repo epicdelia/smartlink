@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { generateDeepLinks } from "@/lib/links/deep-links";
 import { parseUserAgent, isIOSDevice, isAndroidDevice } from "@/lib/device-detection";
+import { checkRateLimit, getRateLimitHeaders } from "@/lib/security";
 import type { Database, Platform, ClickInsert } from "@/types/database";
 
 // Use service role client for click tracking (bypasses RLS)
@@ -39,6 +40,25 @@ export async function GET(
   // Check if link has expired
   if (link.expires_at && new Date(link.expires_at) < new Date()) {
     return NextResponse.redirect(new URL("/", request.url), { status: 302 });
+  }
+
+  // Apply rate limiting: 1000 redirects per minute per link
+  const rateLimitResult = checkRateLimit("REDIRECT", link.id);
+  if (!rateLimitResult.allowed) {
+    const rateLimitHeaders = getRateLimitHeaders(rateLimitResult);
+    return new NextResponse(
+      JSON.stringify({
+        error: "Too many requests. Please try again later.",
+        code: "RATE_LIMIT_EXCEEDED",
+      }),
+      {
+        status: 429,
+        headers: {
+          "Content-Type": "application/json",
+          ...rateLimitHeaders,
+        },
+      }
+    );
   }
 
   // Parse device info for click tracking and routing
